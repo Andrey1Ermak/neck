@@ -70,7 +70,8 @@ button:focus{outline:none}button:focus-visible{outline:2px solid var(--blue);out
 .selb.static{padding:7px 8px 7px 12px;min-height:44px}
 .undo{position:fixed;left:50%;transform:translateX(-50%);bottom:calc(12px + env(safe-area-inset-bottom));z-index:9;background:var(--navy);color:#fff;border-radius:2px;padding:8px 8px 8px 14px;display:flex;gap:10px;align-items:center;width:min(92vw,440px);box-shadow:0 10px 30px rgba(0,0,0,.25);font:700 13px var(--font);letter-spacing:.06em;text-transform:uppercase}
 .undo[hidden]{display:none}.undo span{flex:1}.undo button{background:#fff;color:var(--navy);border:0;min-height:36px}
-.foot{display:flex;gap:10px;align-items:center;padding:0 16px calc(env(safe-area-inset-bottom) + 90px)}
+.foot{display:flex;gap:10px;align-items:center;padding:0 16px}
+.syncmsg{padding:6px 16px calc(env(safe-area-inset-bottom) + 90px);color:var(--red);font-size:13px;word-break:break-word}
 #sync{color:var(--muted);font-size:13px}
 .syncp{padding:0 16px 100px}.syncp input{width:100%;font:16px var(--font);padding:10px;border:1px solid var(--line);border-radius:2px;margin-bottom:8px}
 main{padding-bottom:16px!important}
@@ -91,7 +92,7 @@ button.pri{display:block;width:100%;background:var(--navy);color:#fff;min-height
 </div></header>
 <div id="nav" hidden></div>
 <main><div class="wrap" id="view"></div></main>
-<footer class="foot wrap"><button id="syncBtn">Sync</button><span id="sync"></span></footer>
+<footer class="foot wrap"><button id="syncBtn">Sync</button><span id="sync"></span></footer><div class="wrap syncmsg" id="syncMsg"></div>
 <div class="syncp wrap" id="syncp" hidden><input id="syncUrl" placeholder="Google Apps Script URL" autocomplete="off"><div class="row"><button id="syncSave">Save</button><button id="syncOff">Disconnect</button></div><div class="mut" id="syncErr"></div></div>
 <div class="toast" id="toast" hidden></div>
 <div class="undo" id="undo" hidden><span>Session saved</span><button>Undo</button></div>
@@ -222,12 +223,12 @@ let syncing=false,again=false,pushT=null;
 const setStatus=s=>{document.getElementById('sync').textContent=s};
 async function sync(){if(!syncUrl)return setStatus('');if(navigator.onLine===false)return setStatus('☁︎ offline');
   if(syncing){again=true;return}syncing=true;setStatus('☁︎ …');
-  try{const r=await fetch(syncUrl);const txt=await r.text();let rem;try{rem=JSON.parse(txt)}catch(e){throw new Error('Download: script did not return JSON (HTTP '+r.status+')')}
+  try{if(!/^https:\/\/script\.google\.com\/macros\/s\/[^/]+\/exec$/.test(syncUrl))throw new Error('The URL must look like https://script.google.com/macros/s/…/exec (copy the Web app URL from Deploy → Manage deployments).');let r;try{r=await fetch(syncUrl)}catch(e){throw new Error('Download failed. Usually the deployment access is not “Anyone”, or the script was not authorized. Redeploy: Deploy → Manage deployments → Edit → Who has access: Anyone.')}const txt=await r.text();let rem;try{rem=JSON.parse(txt)}catch(e){throw new Error('The script did not return JSON (HTTP '+r.status+'). Open the script, run doGet once to grant Drive access, then create a new deployment version.')}
     const R2=rem&&rem.s&&rem.s.v===5?rem.s:null;
     if(R2&&(R2.ts||0)>(S.ts||0)){S=migrate(R2);try{localStorage.setItem('ntr-state',JSON.stringify(S))}catch(e){}render()}
     else if(!R2||(S.ts||0)>(R2.ts||0)){const p=await fetch(syncUrl,{method:'POST',headers:{'Content-Type':'text/plain'},body:JSON.stringify({s:S})});const pt=await p.text();if(!pt.trim().startsWith('{'))throw new Error('Upload: script did not return JSON (HTTP '+p.status+')')}
-    document.getElementById('syncErr').textContent='';setStatus('☁︎ ✓')}
-  catch(e){document.getElementById('syncErr').textContent=e.message||String(e);setStatus('☁︎ ✗')}
+    document.getElementById('syncErr').textContent='';document.getElementById('syncMsg').textContent='';setStatus('☁︎ ✓')}
+  catch(e){const m=e.message||String(e);document.getElementById('syncErr').textContent=m;document.getElementById('syncMsg').textContent=m;setStatus('☁︎ ✗')}
   finally{syncing=false;if(again){again=false;sync()}}}
 push=()=>{clearTimeout(pushT);pushT=setTimeout(sync,1500)};
 document.getElementById('syncBtn').addEventListener('click',()=>{const p=document.getElementById('syncp');p.hidden=!p.hidden;document.getElementById('syncUrl').value=syncUrl;if(!p.hidden)sync()});
